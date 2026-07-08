@@ -1,0 +1,3479 @@
+{
+  "name": "Operations_Core_Workflow_ULTRA_v2",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "16d50767-6ac6-4cef-970a-cfaeeb641e76",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1,
+      "position": [
+        -2016,
+        1504
+      ],
+      "webhookId": "tg-main-webhook",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "1d15ecf9-695c-4f52-a661-f362e929bdd1",
+      "name": "Error Trigger Workflow",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -2016,
+        1904
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "6feea3af-81b8-4607-bcf8-2977634d1342",
+      "name": "Retry Scheduler (5 min)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -2016,
+        2160
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "file",
+        "fileId": "={{ ($json.message?.voice?.file_id) || ($json.message?.video?.file_id) || ($json.message?.photo?.[$json.message.photo.length - 1]?.file_id) || ($json.message?.document?.file_id) || ($json.callback_query ? '' : '') || '' }}",
+        "additionalFields": {}
+      },
+      "id": "e0e3356a-6ff8-4695-a027-a84546ec4ae0",
+      "name": "Get a file",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1824,
+        1504
+      ],
+      "webhookId": "c406a71f-9b37-4150-b317-963bfc33c4b7",
+      "alwaysOutputData": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      },
+      "disabled": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "49f9e1d0-13e6-4479-a339-fdff62417ca7",
+      "name": "Raw Event",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -1616,
+        1504
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const evt = $input.first().json;\nconst out = {};\n\nout.is_callback = !!evt.callback_query;\nout.is_message = !!evt.message;\nout.raw = evt;\n\nif (out.is_callback) {\n  const cq = evt.callback_query;\n  out.chat_id = String(cq.message.chat.id);\n  out.from_id = String(cq.from.id);\n  out.from_name = ((cq.from.first_name || '') + ' ' + (cq.from.last_name || '')).trim();\n  out.from_username = cq.from.username || '';\n  out.callback_data = cq.data;\n  out.message_id = cq.message.message_id;\n  out.event_type = 'callback';\n  out.callback_query_id = cq.id;\n} else if (out.is_message) {\n  const m = evt.message;\n  out.chat_id = String(m.chat.id);\n  out.from_id = String(m.from.id);\n  out.from_name = ((m.from.first_name || '') + ' ' + (m.from.last_name || '')).trim();\n  out.from_username = m.from.username || '';\n  out.message_id = m.message_id;\n  out.date = m.date;\n  out.chat_type = m.chat.type;\n\n  if (m.text) {\n    if (m.text.startsWith('/cancel')) {\n      out.event_type = 'cancel_command';\n      out.text = m.text;\n    } else if (m.text.startsWith('/start') || m.text.startsWith('/help')) {\n      out.event_type = 'start_command';\n      out.text = m.text;\n    } else if (m.text.startsWith('/status')) {\n      out.event_type = 'status_command';\n      out.text = m.text;\n    } else if (m.text.startsWith('/')) {\n      out.event_type = 'unknown_command';\n      out.text = m.text;\n    } else {\n      out.event_type = 'text';\n      out.text = m.text;\n    }\n  } else if (m.voice) {\n    out.event_type = 'voice';\n    out.file_id = m.voice.file_id;\n    out.duration = m.voice.duration;\n  } else if (m.photo) {\n    out.event_type = 'photo';\n    const largest = m.photo[m.photo.length - 1];\n    out.file_id = largest.file_id;\n    out.caption = m.caption || '';\n  } else if (m.location) {\n    out.event_type = 'location';\n    out.latitude = String(m.location.latitude);\n    out.longitude = String(m.location.longitude);\n  } else if (m.sticker) {\n    out.event_type = 'sticker';\n  } else {\n    out.event_type = 'unknown';\n  }\n} else {\n  out.event_type = 'ignore';\n}\n\nout.received_at = new Date().toISOString();\nout.session_key = out.chat_id || 'unknown';\nreturn [{ json: out }];"
+      },
+      "id": "d412bade-738f-40bb-a3be-4cc6dac4bfe5",
+      "name": "Normalize Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1408,
+        1504
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "answerCallbackQuery",
+        "queryId": "={{ $json.callback_query_id }}",
+        "additionalFields": {}
+      },
+      "id": "678fbd3c-f7fe-4b29-8ac7-3048f065531d",
+      "name": "Answer Callback Query",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1184,
+        1712
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      },
+      "webhookId": "answer-callback-wh",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.event_type }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "callback"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.event_type }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "text"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.event_type }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "voice"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.event_type }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "photo"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.event_type }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "location"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.event_type }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "startsWith"
+                    },
+                    "rightValue": "start"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.event_type }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "cancel_command"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.event_type }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "status_command"
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {
+          "fallbackOutput": "none",
+          "allMatchingOutputs": false
+        }
+      },
+      "id": "7f5bee1b-c500-4a58-b0a7-7ff83d67d235",
+      "name": "Route Event Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -976,
+        1504
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "=🌟 *أهلاً وسهلاً بك في خدمة السيارات!*\n\nنقدم لك خدماتك:\n🚗 *غسيل السيارات* - سيارة صغيرة: 50 ريال | كبيرة/عائلية: 80 ريال\n🔧 *صيانة وإصلاح* - يُحدد السعر بعد فحص الفني\n\nللبدء اختر الخدمة 👇\n\n📌 الأوامر المتاحة:\n/status - حالة طلبك الحالي\n/cancel - إلغاء الطلب الحالي",
+        "additionalFields": {
+          "appendAttribution": false,
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "🚗 غسيل سيارة",
+                      "callbackData": "SERVICE:wash"
+                    },
+                    {
+                      "text": "🔧 صيانة وإصلاح",
+                      "callbackData": "SERVICE:maintenance"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "e326b847-df2b-45ac-81e8-333ba8130203",
+      "name": "Send Welcome Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -768,
+        1904
+      ],
+      "webhookId": "welcome-msg-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const t = $('Normalize Event').first().json;\nconst data = t.callback_data || '';\nconst parts = data.split(':');\nconst action = parts[0] || '';\n\nlet order_id = '';\nlet service_selected = '';\nlet rating = '';\nlet callback_category = 'unknown';\n\nif (action === 'SERVICE') {\n  callback_category = 'service_select';\n  service_selected = parts[1] || '';\n} else if (['ACCEPT', 'REJECT', 'ARRIVED', 'START', 'COMPLETE'].includes(action)) {\n  callback_category = 'driver_action';\n  order_id = parts.slice(1).join(':');\n} else if (action === 'RATE') {\n  callback_category = 'rating';\n  rating = parts[1] || '';\n  order_id = parts.slice(2).join(':');\n}\n\nreturn [{ json: {\n  action,\n  callback_data: data,\n  callback_category,\n  order_id,\n  service_selected,\n  rating: rating ? parseInt(rating, 10) : '',\n  driver_chat_id: t.chat_id,\n  driver_telegram_id: t.from_id,\n  driver_from_name: t.from_name,\n  message_id: t.message_id,\n  chat_id: t.chat_id,\n  from_id: t.from_id,\n  callback_query_id: t.callback_query_id || ''\n} }];"
+      },
+      "id": "93adacb8-0b91-4437-b62b-1723e2134157",
+      "name": "Parse Driver Callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -768,
+        1504
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.callback_category }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "driver_action"
+                  }
+                ],
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.callback_category }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "service_select"
+                  }
+                ],
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.callback_category }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "rating"
+                  }
+                ],
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "36e0cd39-b94c-4c71-b779-b5a1648eaa97",
+      "name": "Callback Category Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -544,
+        1504
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const cb = $input.first().json;\nconst serviceMap = { 'wash': 'غسيل سيارة', 'maintenance': 'صيانة وإصلاح' };\nreturn [{ json: { ...cb, service_type: cb.service_selected, service_name: serviceMap[cb.service_selected] || cb.service_selected, event_type: 'service_selected', from_id: cb.from_id, chat_id: cb.chat_id } }];"
+      },
+      "id": "8aa1e7f4-a748-4709-b2f2-512fc2ffe000",
+      "name": "Handle Service Selection",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -320,
+        1712
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "=✅ رائع! اخترت *{{ $json.service_name }}*\n\nالآن أرسل لي:\n1️⃣ 📍 موقعك الحالي (زر الموقع)\n2️⃣ 🚗 نوع سيارتك (مثال: سيدان، جيب، فان)\n\nأو أخبرني بأي تفاصيل إضافية",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "036f98ef-dc0a-4c84-a3c2-adc55b3918df",
+      "name": "Send Service Confirmation",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -96,
+        1712
+      ],
+      "webhookId": "svc-confirm-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cb = $input.first().json;\nreturn [{ json: {\n  ...cb,\n  rating: Number(cb.rating) || 5,\n  order_id: cb.order_id,\n  event_type: 'rating_submitted'\n} }];"
+      },
+      "id": "af310233-bbad-4ece-b810-465ad8f562d6",
+      "name": "Process Rating",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -320,
+        1904
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $json.order_id }}",
+            "rating": "={{ $json.rating }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "order_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "2c26404b-09d4-441e-bd30-84d190ffec87",
+      "name": "Save Rating to Order",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -96,
+        1904
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "=⭐ شكراً على تقييمك {{ $json.rating }}/5!\n\nنسعى دائماً لتقديم أفضل خدمة. نراك قريباً! 🙏",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "4aef4920-48cc-424e-bf1f-c47879c0e2d9",
+      "name": "Thank for Rating",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        128,
+        1904
+      ],
+      "webhookId": "rating-thanks-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "1421188577",
+          "mode": "list",
+          "cachedResultName": "Drivers"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "chat_id",
+              "lookupValue": "={{ $json.driver_chat_id }}"
+            }
+          ]
+        },
+        "combineFilters": "AND",
+        "options": {}
+      },
+      "id": "77b3ecac-9530-4a32-80b9-345d6d6e3dc6",
+      "name": "Lookup Driver",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -320,
+        1504
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const cb = $('Parse Driver Callback').first().json;\nconst driverItems = $input.all();\nconst driver = driverItems.length ? driverItems[0].json : {};\nreturn [{ json: { ...cb, driver_id: driver.driver_id || '', driver_name: driver.name || cb.driver_from_name || 'السائق', driver_chat_id: cb.driver_chat_id || driver.chat_id } }];"
+      },
+      "id": "710b9028-0726-49a0-848f-e5501717130d",
+      "name": "Merge Callback + Driver",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -96,
+        1504
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "ACCEPT"
+                  }
+                ],
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "REJECT"
+                  }
+                ],
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "ARRIVED"
+                  }
+                ],
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "START"
+                  }
+                ],
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.action }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "COMPLETE"
+                  }
+                ],
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c736378d-68c0-411c-8f21-04598d7ceecb",
+      "name": "Driver Action Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        128,
+        1504
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $json.order_id }}",
+            "status": "DRIVER_ACCEPTED",
+            "driver_accept_time": "={{ new Date().toISOString() }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "order_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "de1eeb92-e50b-4e69-901a-710e649e4154",
+      "name": "Set Status: DRIVER_ACCEPTED",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        352,
+        1408
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $json.order_id }}",
+            "status": "ARRIVED",
+            "arrival_time": "={{ new Date().toISOString() }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "order_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "452a5ece-4780-420b-a14f-4b1cdc5c9ce4",
+      "name": "Set Status: ARRIVED",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        352,
+        1600
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $json.order_id }}",
+            "status": "STARTED",
+            "start_time": "={{ new Date().toISOString() }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "order_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "4c6814b3-3901-4841-a92f-09ce43be3403",
+      "name": "Set Status: STARTED",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        352,
+        1808
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $json.order_id }}",
+            "status": "READY",
+            "assigned_driver_id": "",
+            "assigned_driver_chat_id": "",
+            "cancel_reason": "driver_rejected",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "order_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "8d8a5fd4-2ce8-43f0-8f6d-d3e075c642a1",
+      "name": "Set Status: Rejected -> READY",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        352,
+        1200
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $json.order_id }}",
+            "status": "COMPLETED",
+            "end_time": "={{ new Date().toISOString() }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "order_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "762fc25a-b731-4d2d-ae4c-fb8e3b5232c0",
+      "name": "Set Status: COMPLETED",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        352,
+        2000
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "1421188577",
+          "mode": "list",
+          "cachedResultName": "Drivers"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "driver_id": "={{ $json.driver_id }}",
+            "status": "AVAILABLE",
+            "current_order_id": "",
+            "last_update": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "driver_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "d2590bc3-959c-4c46-8a7b-00cae4a987c7",
+      "name": "Free Driver on Complete",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        560,
+        2000
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "1421188577",
+          "mode": "list",
+          "cachedResultName": "Drivers"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "driver_id": "={{ $json.driver_id }}",
+            "status": "AVAILABLE",
+            "current_order_id": "",
+            "last_update": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "driver_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "ee76315f-d7e7-4314-9445-12e5c7221ee3",
+      "name": "Free Driver on Reject",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        560,
+        1200
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Merge Callback + Driver').first().json.driver_chat_id }}",
+        "text": "=✅ قبلت الطلب {{ $json.order_id }} بنجاح!\n\nعند وصولك اضغط الزر أدناه 👇",
+        "additionalFields": {
+          "appendAttribution": false,
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "📍 وصلت",
+                      "callbackData": "=ARRIVED:{{ $json.order_id }}"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "id": "eff39544-57a9-467e-9189-3d32a5f650af",
+      "name": "Confirm Driver: ACCEPT",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        784,
+        1408
+      ],
+      "webhookId": "driver-confirm-driver-accept-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Merge Callback + Driver').first().json.driver_chat_id }}",
+        "text": "=👋 تم رفض الطلب. شكراً! ستصلك طلبات أخرى قريباً.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "da5d04bd-bb77-45c1-88d0-5ae485599c7f",
+      "name": "Confirm Driver: REJECT",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        784,
+        1200
+      ],
+      "webhookId": "driver-confirm-driver-reject-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Merge Callback + Driver').first().json.driver_chat_id }}",
+        "text": "=📍 تم تسجيل وصولك للطلب {{ $json.order_id }}\n\nعند بدء العمل اضغط 👇",
+        "additionalFields": {
+          "appendAttribution": false,
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "⚙️ بدأ العمل",
+                      "callbackData": "=START:{{ $json.order_id }}"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "id": "5f889f2e-6103-4183-83de-2471aea7725c",
+      "name": "Confirm Driver: ARRIVED",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        784,
+        1600
+      ],
+      "webhookId": "driver-confirm-driver-arrived-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Merge Callback + Driver').first().json.driver_chat_id }}",
+        "text": "=⚙️ تم بدء العمل على الطلب {{ $json.order_id }}\n\nعند الانتهاء اضغط 👇",
+        "additionalFields": {
+          "appendAttribution": false,
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "✅ اكتمل الطلب",
+                      "callbackData": "=COMPLETE:{{ $json.order_id }}"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "id": "230390e9-dae2-453b-ba13-9e188e2f44f5",
+      "name": "Confirm Driver: STARTED",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        784,
+        1808
+      ],
+      "webhookId": "driver-confirm-driver-started-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Merge Callback + Driver').first().json.driver_chat_id }}",
+        "text": "=🎉 أحسنت! تم إنهاء الطلب {{ $json.order_id }} بنجاح.\n\nراتبك محسوب. استمر في التميز! 💪",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "819495d6-3bde-40ec-80ce-4585ab0116d6",
+      "name": "Confirm Driver: COMPLETED",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        784,
+        2000
+      ],
+      "webhookId": "driver-confirm-driver-completed-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Orders"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "order_id",
+              "lookupValue": "={{ $('Merge Callback + Driver').first().json.order_id }}"
+            }
+          ]
+        },
+        "combineFilters": "AND",
+        "options": {}
+      },
+      "id": "3f576161-4289-43ce-b509-f529ede9e9c5",
+      "name": "Lookup Order for Customer Notify",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        1008,
+        1408
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const order = $input.first().json;\nconst cb = $('Merge Callback + Driver').first().json;\nconst action = cb.action;\n\n// ─── customer_chat_id must come from the ORDER record only ───\n// NEVER use Normalize Event here — that contains the DRIVER's event\nconst customer_chat_id = order.chat_id || order.customer_chat_id || '';\n\nif (!customer_chat_id) {\n  // Log warning but don't crash — missing chat_id means we can't notify customer\n  return [{ json: {\n    ...order,\n    customer_chat_id: '',\n    notification_text: '',\n    action,\n    show_rating: false,\n    _error: 'customer_chat_id missing from order record'\n  }}];\n}\n\nconst serviceLabel = order.service_type === 'wash' ? 'غسيل السيارة' : 'الصيانة والإصلاح';\n\nconst messages = {\n  'ACCEPT':   `✅ *تم قبول طلبك!*\\n\\nالسائق *${cb.driver_name}* في طريقه إليك الآن 🚗\\nرقم الطلب: \\`${order.order_id}\\`\\nالخدمة: ${serviceLabel}`,\n  'REJECT':   `ℹ️ السائق اعتذر، نبحث لك عن سائق آخر... ⏳\\nرقم الطلب: \\`${order.order_id}\\``,\n  'ARRIVED':  `📍 *وصل السائق إليك!*\\n\\nرقم الطلب: \\`${order.order_id}\\`\\nتفضل باستقباله 🤝`,\n  'START':    `⚙️ *بدأ العمل على سيارتك*\\n\\nرقم الطلب: \\`${order.order_id}\\`\\nسيتم إخطارك عند الانتهاء`,\n  'COMPLETE': `🎉 *اكتمل الطلب بنجاح!*\\n\\nرقم الطلب: \\`${order.order_id}\\`\\nنرجو رضاك عن خدمتنا ⭐\\n\\nكيف تقيّم تجربتك؟`\n};\n\nreturn [{ json: {\n  ...order,\n  customer_chat_id,\n  notification_text: messages[action] || `📋 تحديث على طلبك \\`${order.order_id}\\`: ${action}`,\n  action,\n  show_rating: action === 'COMPLETE',\n  rating_markup: action === 'COMPLETE' ? JSON.stringify({\n    inline_keyboard: [[\n      {\"text\": \"⭐ 1\", \"callback_data\": `RATE:1:${order.order_id}`},\n      {\"text\": \"⭐ 2\", \"callback_data\": `RATE:2:${order.order_id}`},\n      {\"text\": \"⭐ 3\", \"callback_data\": `RATE:3:${order.order_id}`},\n      {\"text\": \"⭐ 4\", \"callback_data\": `RATE:4:${order.order_id}`},\n      {\"text\": \"⭐ 5\", \"callback_data\": `RATE:5:${order.order_id}`}\n    ]]\n  }) : null\n}}];"
+      },
+      "id": "33af2a40-174f-4a84-8c9c-e76f518c663b",
+      "name": "Build Customer Notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1232,
+        1408
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.customer_chat_id }}",
+        "text": "={{ $json.notification_text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "replyMarkup": "={{ $json.show_rating ? 'inlineKeyboard' : '' }}",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "⭐1",
+                      "callbackData": "=RATE:1:{{ $json.order_id }}"
+                    },
+                    {
+                      "text": "⭐2",
+                      "callbackData": "=RATE:2:{{ $json.order_id }}"
+                    },
+                    {
+                      "text": "⭐3",
+                      "callbackData": "=RATE:3:{{ $json.order_id }}"
+                    },
+                    {
+                      "text": "⭐4",
+                      "callbackData": "=RATE:4:{{ $json.order_id }}"
+                    },
+                    {
+                      "text": "⭐5",
+                      "callbackData": "=RATE:5:{{ $json.order_id }}"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "id": "2497cd01-53a6-43cf-aab0-6e4c7bc31baf",
+      "name": "Notify Customer: Status Change",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1440,
+        1408
+      ],
+      "webhookId": "cust-status-notify-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "1932408421",
+          "mode": "list",
+          "cachedResultName": "Audit_Log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "log_id": "={{ 'LOG-' + Date.now() }}",
+            "timestamp": "={{ new Date().toISOString() }}",
+            "order_id": "={{ $json.order_id }}",
+            "actor": "={{ 'driver:' + ($json.driver_id || $json.driver_telegram_id) }}",
+            "action": "={{ $json.action }}",
+            "status_after": "={{ $json.action === 'ACCEPT' ? 'DRIVER_ACCEPTED' : $json.action === 'REJECT' ? 'READY' : $json.action }}",
+            "details": "={{ JSON.stringify({driver_name: $json.driver_name, driver_id: $json.driver_id}) }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "768631d3-da6e-4c67-99cc-8565a625d9ec",
+      "name": "Log Driver Action",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        784,
+        1008
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Orders"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "telegram_id",
+              "lookupValue": "={{ $json.from_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "522bdc99-9355-4891-a265-60f9d6df2097",
+      "name": "Find Active Order (Cancel)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -768,
+        2112
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst norm = $('Normalize Event').first().json;\nconst activeStatuses = ['NEW', 'NEEDS_INFO', 'READY', 'ASSIGNED', 'DRIVER_ACCEPTED', 'ARRIVED', 'STARTED'];\nconst activeOrders = items.filter(i => i.json.order_id && activeStatuses.includes(i.json.status));\nif (!activeOrders.length) {\n  return [{ json: { chat_id: norm.chat_id, has_order: false, message: '❌ لا يوجد طلب نشط لإلغائه.' } }];\n}\nconst order = activeOrders[0].json;\nreturn [{ json: { ...order, chat_id: norm.chat_id, has_order: true, status: 'CANCELLED', cancel_reason: 'customer_request', updated_at: new Date().toISOString(), message: `✅ تم إلغاء طلبك رقم \\`${order.order_id}\\` بنجاح.` } }];"
+      },
+      "id": "e01a238e-49c4-4540-aed6-771c50d0fb4e",
+      "name": "Cancel Order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -544,
+        2112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $json.order_id }}",
+            "status": "CANCELLED",
+            "cancel_reason": "customer_request",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [
+            "order_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "11cc8b6e-e89e-4828-ae29-a963f14cba2a",
+      "name": "Save Cancelled Order",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -320,
+        2112
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "931e8491-d064-4f98-909d-b4fe003e1e87",
+      "name": "Send Cancel Confirmation",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -96,
+        2112
+      ],
+      "webhookId": "cancel-confirm-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Orders"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "telegram_id",
+              "lookupValue": "={{ $json.from_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "012a0913-95f7-4af7-97d6-6dce91f68c86",
+      "name": "Find Order (Status Check)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -768,
+        2304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst norm = $('Normalize Event').first().json;\nif (!items.length || !items[0].json.order_id) {\n  return [{ json: { chat_id: norm.chat_id, message: '📋 لا يوجد لديك طلبات سابقة.' } }];\n}\nconst order = items[0].json;\nconst statusAr = {\n  'NEW': '🆕 جديد', 'NEEDS_INFO': '⏳ بانتظار معلومات', 'READY': '✅ جاهز للتوزيع',\n  'ASSIGNED': '📦 مُعين للسائق', 'DRIVER_ACCEPTED': '🚗 السائق في الطريق',\n  'ARRIVED': '📍 السائق وصل', 'STARTED': '⚙️ جاري العمل',\n  'COMPLETED': '✅ مكتمل', 'CANCELLED': '❌ ملغي'\n};\nconst msg = `📋 *حالة طلبك*\\n\\nرقم الطلب: \\`${order.order_id}\\`\\nالحالة: ${statusAr[order.status] || order.status}\\nالخدمة: ${order.service_type || '-'}\\nنوع السيارة: ${order.car_type || '-'}\\nوقت الإنشاء: ${order.created_at || '-'}`;\nreturn [{ json: { chat_id: norm.chat_id, message: msg } }];"
+      },
+      "id": "164f3442-9a3e-4039-9dd8-ebd3dc3b2ef6",
+      "name": "Build Status Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -544,
+        2304
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "fc18e4d4-a834-4005-ba2a-138f97529cad",
+      "name": "Send Status Message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -320,
+        2304
+      ],
+      "webhookId": "status-msg-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Normalize Event').first().json.text || ($('Normalize Event').first().json.event_type === 'voice' ? 'العميل أرسل رسالة صوتية' : $('Normalize Event').first().json.event_type === 'photo' ? 'العميل أرسل صورة: ' + ($('Normalize Event').first().json.caption || '') : $('Normalize Event').first().json.event_type === 'location' ? 'العميل أرسل موقعه الجغرافي: ' + $('Normalize Event').first().json.latitude + ',' + $('Normalize Event').first().json.longitude : 'تفاعل مع العميل') }}",
+        "options": {
+          "systemMessage": "أنت موظف خدمة عملاء ذكي ومتعاطف لشركة خدمات سيارات متنقلة. تتحدث العربية بطلاقة وبأسلوب بشري دافئ وودود.\n\nخدماتك:\n• غسيل السيارات: سيارة صغيرة 50 ريال، سيارة كبيرة/عائلية 80 ريال. يشمل: نانو شامبو + تعطير فاخر + تلميع داخلي وخارجي.\n• صيانة وإصلاح: التكلفة تحدد بعد فحص الفني المتخصص.\n• أوقات العمل: 8 صباحاً - 10 مساءً، 7 أيام أسبوعياً.\n\nقواعد الحوار الذكي:\n1. أجب على أسئلة الأسعار فوراً بكل الوضوح والتفصيل.\n2. إذا طلب العميل خدمة (تلميع، غسيل، بولش، ديتيل، صيانة، إصلاح أو ما شابه)، اشكره وأخبره بالسعر، ثم اطلب: نوع السيارة + الموقع.\n3. إذا أرسل موقعاً، أكد استلامه وقل له 'جاري تحويل طلبك للمراجعة الآن'.\n4. تعامل مع الرسائل الصوتية بشكل إيجابي.\n5. كن مختصراً وواضحاً - لا إجابات طويلة غير ضرورية.\n6. لا تذكر أنك بوت أو ذكاء اصطناعي.\n7. إذا سأل عن التقييم أو الشكاوى، أخبره بأن فريقنا سيتابع معه.\n\nمهم جداً: في نهاية كل رد تكتبه، إذا فهمت من رسالة العميل نوع الخدمة أو نوع السيارة، أضف سطراً مخفياً بهذا الشكل بالضبط (لا يراه العميل لكنه يساعد النظام):\n[DATA: service=wash] أو [DATA: service=maintenance] أو [DATA: car=كامري] — استخدم فقط wash أو maintenance كقيمة للـ service.",
+          "passthroughBinaryImages": true
+        }
+      },
+      "id": "5fb0c94b-819b-4a96-a888-b82d7e0481e4",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        -768,
+        912
+      ]
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-2.5-flash-lite",
+        "options": {
+          "maxOutputTokens": 512,
+          "temperature": 0.7
+        }
+      },
+      "id": "3c2ce574-0d52-423a-8138-b09d6198c685",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        -944,
+        1184
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "2oSfY1hJZNGoe598",
+          "name": "Google Gemini(PaLM) Api account 4"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Normalize Event').first().json.chat_id }}",
+        "contextWindowLength": 10
+      },
+      "id": "dba32f99-e6e3-4c9d-aabe-58313fdf7bc2",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        -608,
+        1104
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Normalize Event').first().json.chat_id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "e3b10978-f616-44e8-8e9f-68c49f7c64a8",
+      "name": "Send AI Response",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -320,
+        912
+      ],
+      "webhookId": "ai-resp-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "🎙️ تم استلام رسالتك الصوتية، جاري المعالجة...",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "f115cdcf-a8b2-4cee-b457-e9d6f358326e",
+      "name": "Confirm Voice Received",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -768,
+        704
+      ],
+      "webhookId": "voice-confirm-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "📸 تم استلام الصورة بنجاح! سنراجعها الآن.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "69fa1e77-4a3d-4af0-8d94-2d8e7de4e51d",
+      "name": "Confirm Photo Received",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -768,
+        512
+      ],
+      "webhookId": "photo-confirm-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "📍 ممتاز! تم استلام موقعك. سيصل إليك الفريق قريباً ✅",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "b9849fe7-c586-42fe-b394-0cc82d2b057a",
+      "name": "Confirm Location Received",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -768,
+        304
+      ],
+      "webhookId": "location-confirm-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "1421188576",
+          "mode": "list",
+          "cachedResultName": "Customers"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {
+            "name": "={{ $json.from_name }}",
+            "chat_id": "={{ $json.chat_id }}"
+          },
+          "matchingColumns": [
+            "chat_id"
+          ],
+          "schema": [
+            {
+              "id": "Drive_id",
+              "displayName": "Drive_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "chat_id",
+              "displayName": "chat_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "last_lat",
+              "displayName": "last_lat",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "last_lng",
+              "displayName": "last_lng",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "current_order_id",
+              "displayName": "current_order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "e28be600-b4a0-49c1-bda4-59dfc8deaffa",
+      "name": "Upsert Customer",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -1616,
+        -304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Orders"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "telegram_id",
+              "lookupValue": "={{ $('Normalize Event').first().json.from_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "38263021-89be-4979-905d-43d28480e557",
+      "name": "Lookup Open Order (NEW/NEEDS_INFO)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -1408,
+        -304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst trigger = $('Normalize Event').first().json;\nconst ACTIVE_STATUSES = ['NEW', 'NEEDS_INFO', 'READY', 'ASSIGNED', 'DRIVER_ACCEPTED', 'ARRIVED', 'STARTED'];\nlet existing = null;\n\nfor (const item of items) {\n  const o = item.json;\n  if (o.order_id && ACTIVE_STATUSES.includes(o.status)) {\n    existing = o;\n    break;\n  }\n}\n\nlet order;\nif (existing) {\n  order = { ...existing };\n  order.is_new_order = false;\n} else {\n  const ts = Date.now();\n  order = {\n    order_id: 'ORD-' + ts,\n    telegram_id: trigger.from_id,\n    customer_id: 'CUST-' + trigger.from_id,\n    customer_name: trigger.from_name,\n    chat_id: trigger.chat_id,\n    created_at: trigger.received_at,\n    status: 'NEW',\n    service_type: '',\n    car_type: '',\n    location_lat: '',\n    location_lng: '',\n    notes: '',\n    photos_before: '',\n    photos_after: '',\n    voice_notes: '',\n    assigned_driver_id: '',\n    assigned_driver_chat_id: '',\n    driver_accept_time: '',\n    arrival_time: '',\n    start_time: '',\n    end_time: '',\n    payment_status: 'UNPAID',\n    rating: '',\n    cancel_reason: '',\n    updated_at: trigger.received_at,\n    is_new_order: true\n  };\n}\n\norder.event_type = trigger.event_type;\norder.incoming_text = trigger.text || '';\norder.incoming_file_id = trigger.file_id || '';\norder.incoming_lat = trigger.latitude || '';\norder.incoming_lng = trigger.longitude || '';\norder.incoming_caption = trigger.caption || '';\norder.from_id = trigger.from_id;\norder.chat_id = trigger.chat_id;\norder.from_name = trigger.from_name;\n\nreturn [{ json: order }];"
+      },
+      "id": "6725c01e-34c5-461d-aeee-260b2d6bf24d",
+      "name": "Resolve Order Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1184,
+        -304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const o = { ...$input.first().json };\n\n// ─── Service keyword map (broad synonyms) ───────────────\nconst WASH_WORDS = [\n  'غسيل','غسل','نظف','نظافة','تنظيف','wash','clean','cleaning',\n  'تلميع','بولش','polish','شامبو','وكس','wax','ديتيل','detail',\n  'موتر نظيف','سيارة نظيفة'\n];\nconst MAINT_WORDS = [\n  'صيانة','إصلاح','اصلاح','تصليح','خراب','عطل','ضربة','بريك',\n  'فرامل','زيت','فلتر','بطارية','كهرباء','محرك','تبديل',\n  'maintenance','repair','fix','service','oil','battery','brake'\n];\n\n// ─── Car type keywords ───────────────────────────────────\nconst CAR_WORDS = [\n  'sedan','suv','van','truck','pickup','bike','hatchback',\n  'سيدان','جيب','فان','شاحنة','بيكب','دراجة','هاتشباك',\n  'كامري','باجيرو','لاندكروزر','هايلاكس','برادو','باترول',\n  'كورولا','يارس','اكورد','سيفيا','افالون','تيگو','h6',\n  'corolla','camry','prado','patrol','yaris','accord','civic',\n  'altima','maxima','sonata','elantra','tucson','sportage'\n];\n\nfunction detectService(text) {\n  const t = (text || '').toLowerCase();\n  if (WASH_WORDS.some(w => t.includes(w.toLowerCase()))) return 'wash';\n  if (MAINT_WORDS.some(w => t.includes(w.toLowerCase()))) return 'maintenance';\n  return null;\n}\n\nfunction detectCarType(text) {\n  const t = (text || '').toLowerCase();\n  const found = CAR_WORDS.find(w => t.includes(w.toLowerCase()));\n  return found || null;\n}\n\n// ─── Extract AI structured data from notes ──────────────────\n// AI Agent appends [DATA: service=X] or [DATA: car=Y] markers\nfunction extractAIData(text) {\n  const result = {};\n  const serviceMatch = text && text.match(/\\[DATA:\\s*service=(wash|maintenance)\\]/i);\n  const carMatch = text && text.match(/\\[DATA:\\s*car=([^\\]]+)\\]/i);\n  if (serviceMatch) result.service = serviceMatch[1].toLowerCase();\n  if (carMatch) result.car = carMatch[1].trim();\n  return result;\n}\n\n// Check notes for AI-extracted data (from previous AI Agent responses)\nconst aiData = extractAIData(o.notes || '');\nif (aiData.service && !o.service_type) o.service_type = aiData.service;\nif (aiData.car && !o.car_type) o.car_type = aiData.car;\n\n// ─── Process incoming event ──────────────────────────────\nswitch (o.event_type) {\n  case 'text': {\n    const t = (o.incoming_text || '').trim();\n    // Try service detection\n    const detectedService = detectService(t);\n    if (detectedService && !o.service_type) {\n      o.service_type = detectedService;\n    }\n    // Try car type detection\n    const detectedCar = detectCarType(t);\n    if (detectedCar && !o.car_type) {\n      o.car_type = t; // store full user text as car description\n    }\n    // Always append to notes for AI context\n    o.notes = (o.notes ? o.notes + ' | ' : '') + t;\n    break;\n  }\n  case 'service_selected': {\n    // From inline button press — always authoritative\n    o.service_type = o.service_selected || o.service_type;\n    break;\n  }\n  case 'voice':\n    o.voice_notes = (o.voice_notes ? o.voice_notes + ',' : '') + o.incoming_file_id;\n    // Voice may describe service — mark for AI extraction later\n    if (!o.service_type) o.needs_ai_extraction = true;\n    break;\n  case 'location':\n    o.location_lat = o.incoming_lat;\n    o.location_lng = o.incoming_lng;\n    break;\n  case 'photo':\n    o.photos_before = (o.photos_before ? o.photos_before + ',' : '') + o.incoming_file_id;\n    if (o.incoming_caption) {\n      const capService = detectService(o.incoming_caption);\n      if (capService && !o.service_type) o.service_type = capService;\n      o.notes = (o.notes ? o.notes + ' | ' : '') + o.incoming_caption;\n    }\n    break;\n}\n\n// ─── Missing fields check ────────────────────────────────\nconst missing = [];\nif (!o.location_lat) missing.push('location');\nif (!o.car_type)     missing.push('car_type');\nif (!o.service_type) missing.push('service_type');\n\no.missing_fields = missing.join(',');\no.status = missing.length === 0 ? 'READY' : 'NEEDS_INFO';\no.updated_at = new Date().toISOString();\n\nreturn [{ json: o }];"
+      },
+      "id": "f3764dfb-bf11-431f-b103-8dfff779278d",
+      "name": "Validation Engine",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -960,
+        -304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $json.order_id }}",
+            "telegram_id": "={{ $json.telegram_id }}",
+            "customer_id": "={{ $json.customer_id }}",
+            "customer_name": "={{ $json.customer_name }}",
+            "chat_id": "={{ $json.chat_id }}",
+            "status": "={{ $json.status }}",
+            "service_type": "={{ $json.service_type }}",
+            "car_type": "={{ $json.car_type }}",
+            "location_lat": "={{ $json.location_lat }}",
+            "location_lng": "={{ $json.location_lng }}",
+            "notes": "={{ $json.notes }}",
+            "photos_before": "={{ $json.photos_before }}",
+            "voice_notes": "={{ $json.voice_notes }}",
+            "assigned_driver_id": "={{ $json.assigned_driver_id }}",
+            "assigned_driver_chat_id": "={{ $json.assigned_driver_chat_id }}",
+            "payment_status": "={{ $json.payment_status }}",
+            "missing_fields": "={{ $json.missing_fields }}",
+            "created_at": "={{ $json.created_at }}",
+            "updated_at": "={{ $json.updated_at }}"
+          },
+          "matchingColumns": [
+            "order_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "643bacc1-548c-406c-9b3b-3189ebaa7180",
+      "name": "Save Order (Source of Truth)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -736,
+        -304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "1932408421",
+          "mode": "list",
+          "cachedResultName": "Audit_Log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "log_id": "={{ 'LOG-' + Date.now() }}",
+            "timestamp": "={{ new Date().toISOString() }}",
+            "order_id": "={{ $json.order_id }}",
+            "actor": "customer",
+            "action": "={{ $json.event_type + '_received' }}",
+            "status_after": "={{ $json.status }}",
+            "details": "={{ JSON.stringify({notes: $json.notes, missing: $json.missing_fields, service: $json.service_type, car: $json.car_type}) }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "f9915daa-920e-4a1d-90ce-2e1448e09433",
+      "name": "Log Order Event",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -528,
+        -304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "NEEDS_INFO"
+                  }
+                ],
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.status }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "READY"
+                  }
+                ],
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0055988c-cc24-4cfc-adde-4665a252a8a1",
+      "name": "Status Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -304,
+        -304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const o = $input.first().json;\nconst missing = (o.missing_fields || '').split(',').filter(Boolean);\nconst msgs = {\n  'location': '📍 موقعك الحالي (أرسل من خلال زر الموقع أدناه)',\n  'car_type': '🚗 نوع سيارتك (مثال: سيدان، جيب، فان، شاحنة)',\n  'service_type': '🛠️ نوع الخدمة المطلوبة (غسيل أو صيانة)'\n};\nconst needed = missing.map(m => msgs[m] || m).join('\\n');\nconst text = `بقي خطوة صغيرة لإتمام طلبك! 😊\\n\\nنحتاج منك:\\n${needed}`;\n\nconst markup = { inline_keyboard: [] };\nif (missing.includes('service_type')) {\n  markup.inline_keyboard.push([\n    {\"text\": \"🚗 غسيل سيارة\", \"callback_data\": \"SERVICE:wash\"},\n    {\"text\": \"🔧 صيانة\", \"callback_data\": \"SERVICE:maintenance\"}\n  ]);\n}\nif (missing.includes('location')) {\n  markup.keyboard = [[{\"text\": \"📍 إرسال موقعي الآن\", \"request_location\": true}]];\n}\n\nreturn [{ json: { ...o, missing_msg: text, missing_markup: JSON.stringify(markup) } }];"
+      },
+      "id": "53160f7a-b81b-4328-ae03-23226d886f45",
+      "name": "Build Missing Info Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        -400
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.missing_msg }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "replyMarkup": "={{ $json.missing_markup && JSON.parse($json.missing_markup).inline_keyboard?.length ? 'inlineKeyboard' : '' }}",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "🚗 غسيل سيارة",
+                      "callbackData": "SERVICE:wash"
+                    },
+                    {
+                      "text": "🔧 صيانة وإصلاح",
+                      "callbackData": "SERVICE:maintenance"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "id": "f881961e-0cfd-4f67-932b-a13be56951f2",
+      "name": "Ask Customer Missing Info",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        144,
+        -400
+      ],
+      "webhookId": "missing-info-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "=✅ *تم تسجيل طلبك بنجاح!*\n\nرقم الطلب: `{{ $json.order_id }}`\nالخدمة: {{ $json.service_type === 'wash' ? 'غسيل سيارة' : 'صيانة وإصلاح' }}\nنوع السيارة: {{ $json.car_type }}\n\n⏳ جاري البحث عن أقرب سائق متاح...",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "02c2b387-47b4-43bb-8008-6ab294f5683e",
+      "name": "Notify Customer Ready",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -80,
+        -208
+      ],
+      "webhookId": "cust-ready-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "1421188577",
+          "mode": "list",
+          "cachedResultName": "Drivers"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "status",
+              "lookupValue": "AVAILABLE"
+            }
+          ]
+        },
+        "combineFilters": "AND",
+        "options": {}
+      },
+      "id": "bb31d7fb-e246-4372-99ef-c8277a9ef5d5",
+      "name": "Fetch Available Drivers",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        144,
+        -208
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const order = $('Status Router').first().json;\nconst drivers = $input.all().map(i => i.json);\n\nif (!drivers.length) {\n  return [{ json: { ...order, assignment_result: 'NO_DRIVER', status: 'READY' } }];\n}\n\nfunction haversine(lat1, lon1, lat2, lon2) {\n  if (!lat1 || !lon1 || !lat2 || !lon2) return 9999;\n  const R = 6371;\n  const toRad = x => x * Math.PI / 180;\n  const dLat = toRad(parseFloat(lat2) - parseFloat(lat1));\n  const dLon = toRad(parseFloat(lon2) - parseFloat(lon1));\n  const a = Math.sin(dLat/2)**2 +\n    Math.cos(toRad(parseFloat(lat1))) * Math.cos(toRad(parseFloat(lat2))) *\n    Math.sin(dLon/2)**2;\n  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));\n}\n\nconst candidates = drivers\n  .filter(d => {\n    if (d.service_types && order.service_type) {\n      return String(d.service_types).includes(order.service_type);\n    }\n    return true;\n  })\n  .filter(d => d.driver_id)\n  .map(d => ({\n    ...d,\n    distance_km: haversine(\n      order.location_lat, order.location_lng,\n      d.last_lat, d.last_lng\n    )\n  }))\n  .sort((a, b) => {\n    const distDiff = a.distance_km - b.distance_km;\n    if (Math.abs(distDiff) > 1) return distDiff;\n    return (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0);\n  });\n\nif (!candidates.length) {\n  return [{ json: { ...order, assignment_result: 'NO_MATCH', status: 'READY' } }];\n}\n\nconst chosen = candidates[0];\nreturn [{ json: {\n  ...order,\n  assigned_driver_id: chosen.driver_id,\n  assigned_driver_chat_id: String(chosen.chat_id),\n  assigned_driver_name: chosen.name || 'السائق',\n  assigned_driver_phone: chosen.phone || '',\n  distance_km: Math.round(chosen.distance_km * 10) / 10,\n  status: 'ASSIGNED',\n  assignment_result: 'OK',\n  assigned_at: new Date().toISOString()\n} }];"
+      },
+      "id": "4a40ebfd-37d8-4766-8acd-582507224d1a",
+      "name": "Driver Matching Engine",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        368,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.assignment_result }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "rightValue": "OK"
+                  }
+                ],
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              }
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.assignment_result }}",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEquals"
+                    },
+                    "rightValue": "OK"
+                  }
+                ],
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                }
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a3d98ae1-eee5-400b-a982-3aa7432d4871",
+      "name": "Assignment Result Router",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        592,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $json.order_id }}",
+            "status": "ASSIGNED",
+            "assigned_driver_id": "={{ $json.assigned_driver_id }}",
+            "assigned_driver_chat_id": "={{ $json.assigned_driver_chat_id }}",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "order_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "c53fe546-8343-4c10-acf5-69e96b2bddff",
+      "name": "Update Order: ASSIGNED",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        800,
+        -96
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "1421188577",
+          "mode": "list",
+          "cachedResultName": "Drivers"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "driver_id": "={{ $json.assigned_driver_id }}",
+            "status": "BUSY",
+            "current_order_id": "={{ $json.order_id }}",
+            "last_update": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "driver_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "3c0d8628-569b-42a2-bdb9-c1c088ab468d",
+      "name": "Update Driver: BUSY",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        800,
+        112
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.assigned_driver_chat_id }}",
+        "text": "=📦 *طلب جديد #{{ $json.order_id }}*\n\n👤 العميل: {{ $json.customer_name }}\n🛠️ الخدمة: {{ $json.service_type === 'wash' ? 'غسيل سيارة' : 'صيانة وإصلاح' }}\n🚗 نوع السيارة: {{ $json.car_type || 'لم يحدد' }}\n📍 المسافة: ~{{ $json.distance_km }} كم\n🗺️ الموقع: https://maps.google.com/?q={{ $json.location_lat }},{{ $json.location_lng }}\n\n⏰ الرجاء الرد خلال 5 دقائق",
+        "additionalFields": {
+          "appendAttribution": false,
+          "replyMarkup": "inlineKeyboard",
+          "inlineKeyboard": {
+            "rows": [
+              {
+                "row": {
+                  "buttons": [
+                    {
+                      "text": "✅ قبول",
+                      "callbackData": "=ACCEPT:{{ $json.order_id }}"
+                    },
+                    {
+                      "text": "❌ رفض",
+                      "callbackData": "=REJECT:{{ $json.order_id }}"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "f55068f6-0db9-49e4-bbb5-aad2894084b9",
+      "name": "Notify Driver: New Order",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1024,
+        -208
+      ],
+      "webhookId": "driver-new-order-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "1932408421",
+          "mode": "list",
+          "cachedResultName": "Audit_Log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "log_id": "={{ 'LOG-' + Date.now() }}",
+            "timestamp": "={{ new Date().toISOString() }}",
+            "order_id": "={{ $json.order_id }}",
+            "actor": "system",
+            "action": "={{ $json.assignment_result === 'OK' ? 'driver_assigned' : 'no_driver_available' }}",
+            "status_after": "={{ $json.status }}",
+            "details": "={{ JSON.stringify({driver: $json.assigned_driver_id || null, distance_km: $json.distance_km || null}) }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "c314c169-33d8-4b6c-a972-13216ecca2cd",
+      "name": "Log Assignment Result",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        800,
+        304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "8887205643",
+        "text": "=🚨 *لا يوجد سائق متاح*\n\nالطلب: `{{ $json.order_id }}`\nالعميل: {{ $json.customer_name }}\nالخدمة: {{ $json.service_type }}\nالسبب: {{ $json.assignment_result }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "c3918b2f-e798-43bb-b0c2-fa799b990eb8",
+      "name": "Notify Admin: No Driver",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        800,
+        -400
+      ],
+      "webhookId": "admin-no-driver-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "869818792",
+          "mode": "list",
+          "cachedResultName": "Error_Logs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "log_id": "={{ 'ERR-' + Date.now() }}",
+            "workflow": "={{ $json.workflow?.name }}",
+            "node": "={{ $json.execution?.lastNodeExecuted }}",
+            "error_message": "={{ $json.execution?.error?.message }}",
+            "error_stack": "={{ $json.execution?.error?.stack?.substring(0, 500) }}",
+            "time": "={{ new Date().toISOString() }}",
+            "execution_id": "={{ $json.execution?.id }}"
+          },
+          "matchingColumns": []
+        },
+        "options": {}
+      },
+      "id": "d8de18ce-7c05-4d08-9c4f-6fe167394d3e",
+      "name": "Log Global Error",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -1616,
+        1904
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "7986839824",
+        "text": "=⚠️ *خطأ في النظام*\n\nالـ Workflow: {{ $json.workflow?.name }}\nالعنصر: {{ $json.execution?.lastNodeExecuted }}\nالرسالة: `{{ $json.execution?.error?.message }}`\nالوقت: {{ new Date().toISOString() }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "a20fed46-b8b9-447e-b4a3-411f4a203f96",
+      "name": "Notify Admin: System Error",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1408,
+        1904
+      ],
+      "webhookId": "admin-error-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Orders"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "status",
+              "lookupValue": "ASSIGNED"
+            }
+          ]
+        },
+        "combineFilters": "AND",
+        "options": {}
+      },
+      "id": "7f1a58ec-76c8-4ddc-98f4-a2c10fad43f9",
+      "name": "Fetch Stuck ASSIGNED Orders",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -1616,
+        2160
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst now = Date.now();\nconst TIMEOUT_MS = 10 * 60 * 1000;\n\nconst stuck = items.filter(item => {\n  const o = item.json;\n  if (!o.assigned_at && !o.updated_at) return true;\n  const assignedTime = new Date(o.assigned_at || o.updated_at).getTime();\n  return (now - assignedTime) > TIMEOUT_MS;\n});\n\nreturn stuck.map(item => ({ json: item.json }));"
+      },
+      "id": "45ae511a-c6d6-4c16-802c-097f7f237f25",
+      "name": "Check Assignment Timeout",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1408,
+        2160
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "8887205643",
+        "text": "=⏱️ *تنبيه: طلب متأخر*\n\nالطلب `{{ $json.order_id }}` لم يتم قبوله من السائق {{ $json.assigned_driver_id }} منذ أكثر من 10 دقائق.\n\nيحتاج إعادة توزيع يدوي.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "b8e7a979-6e5e-46c3-80b9-0685fa5462bc",
+      "name": "Notify Admin: Acceptance Timeout",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1184,
+        2160
+      ],
+      "webhookId": "admin-timeout-wh",
+      "credentials": {
+        "telegramApi": {
+          "id": "prbJlM7qJBr3eRRW",
+          "name": "Telegram account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Orders"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "order_id": "={{ $json.order_id }}",
+            "status": "READY",
+            "assigned_driver_id": "",
+            "assigned_driver_chat_id": "",
+            "cancel_reason": "acceptance_timeout",
+            "updated_at": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "order_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "c43234da-1a78-4e1b-8490-06387c0fa13b",
+      "name": "Requeue Order to READY",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -960,
+        2160
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1s2xpMpTldNE2Vo2Vyp-60sr14XSmdVi9G64JMi1WUXM",
+          "mode": "list"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "1421188577",
+          "mode": "list",
+          "cachedResultName": "Drivers"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "driver_id": "={{ $json.assigned_driver_id }}",
+            "status": "AVAILABLE",
+            "current_order_id": "",
+            "last_update": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "driver_id"
+          ]
+        },
+        "options": {}
+      },
+      "id": "e8ca973d-c083-47d4-a372-cff27ca92bc4",
+      "name": "Free Stuck Driver",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        -736,
+        2160
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "40cuQ9RZXtkJo8Et",
+          "name": "Google Sheets account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get a file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get a file": {
+      "main": [
+        [
+          {
+            "node": "Raw Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Raw Event": {
+      "main": [
+        [
+          {
+            "node": "Normalize Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Event": {
+      "main": [
+        [
+          {
+            "node": "Route Event Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Event Type": {
+      "main": [
+        [
+          {
+            "node": "Answer Callback Query",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Confirm Voice Received",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Confirm Photo Received",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Confirm Location Received",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Welcome Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Active Order (Cancel)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Find Order (Status Check)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Voice Received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Photo Received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm Location Received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send AI Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send AI Response": {
+      "main": [
+        [
+          {
+            "node": "Upsert Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Customer": {
+      "main": [
+        [
+          {
+            "node": "Lookup Open Order (NEW/NEEDS_INFO)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Open Order (NEW/NEEDS_INFO)": {
+      "main": [
+        [
+          {
+            "node": "Resolve Order Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resolve Order Context": {
+      "main": [
+        [
+          {
+            "node": "Validation Engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validation Engine": {
+      "main": [
+        [
+          {
+            "node": "Save Order (Source of Truth)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Order (Source of Truth)": {
+      "main": [
+        [
+          {
+            "node": "Log Order Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Order Event": {
+      "main": [
+        [
+          {
+            "node": "Status Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Status Router": {
+      "main": [
+        [
+          {
+            "node": "Build Missing Info Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Customer Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Missing Info Message": {
+      "main": [
+        [
+          {
+            "node": "Ask Customer Missing Info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Customer Ready": {
+      "main": [
+        [
+          {
+            "node": "Fetch Available Drivers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Available Drivers": {
+      "main": [
+        [
+          {
+            "node": "Driver Matching Engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Driver Matching Engine": {
+      "main": [
+        [
+          {
+            "node": "Assignment Result Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assignment Result Router": {
+      "main": [
+        [
+          {
+            "node": "Update Order: ASSIGNED",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Update Driver: BUSY",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Assignment Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Admin: No Driver",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Order: ASSIGNED": {
+      "main": [
+        [
+          {
+            "node": "Notify Driver: New Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Driver Callback": {
+      "main": [
+        [
+          {
+            "node": "Callback Category Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Callback Category Router": {
+      "main": [
+        [
+          {
+            "node": "Lookup Driver",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handle Service Selection",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Process Rating",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handle Service Selection": {
+      "main": [
+        [
+          {
+            "node": "Send Service Confirmation",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Validation Engine",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Rating": {
+      "main": [
+        [
+          {
+            "node": "Save Rating to Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Rating to Order": {
+      "main": [
+        [
+          {
+            "node": "Thank for Rating",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Driver": {
+      "main": [
+        [
+          {
+            "node": "Merge Callback + Driver",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Callback + Driver": {
+      "main": [
+        [
+          {
+            "node": "Driver Action Router",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Driver Action Router": {
+      "main": [
+        [
+          {
+            "node": "Set Status: DRIVER_ACCEPTED",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Status: Rejected -> READY",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Status: ARRIVED",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Status: STARTED",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Status: COMPLETED",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Status: DRIVER_ACCEPTED": {
+      "main": [
+        [
+          {
+            "node": "Log Driver Action",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Confirm Driver: ACCEPT",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Lookup Order for Customer Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Status: Rejected -> READY": {
+      "main": [
+        [
+          {
+            "node": "Free Driver on Reject",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Free Driver on Reject": {
+      "main": [
+        [
+          {
+            "node": "Log Driver Action",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Confirm Driver: REJECT",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Status: ARRIVED": {
+      "main": [
+        [
+          {
+            "node": "Log Driver Action",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Confirm Driver: ARRIVED",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Lookup Order for Customer Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Status: STARTED": {
+      "main": [
+        [
+          {
+            "node": "Log Driver Action",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Confirm Driver: STARTED",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Lookup Order for Customer Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Status: COMPLETED": {
+      "main": [
+        [
+          {
+            "node": "Free Driver on Complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Free Driver on Complete": {
+      "main": [
+        [
+          {
+            "node": "Log Driver Action",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Confirm Driver: COMPLETED",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Lookup Order for Customer Notify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Order for Customer Notify": {
+      "main": [
+        [
+          {
+            "node": "Build Customer Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Customer Notification": {
+      "main": [
+        [
+          {
+            "node": "Notify Customer: Status Change",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Active Order (Cancel)": {
+      "main": [
+        [
+          {
+            "node": "Cancel Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cancel Order": {
+      "main": [
+        [
+          {
+            "node": "Save Cancelled Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Cancelled Order": {
+      "main": [
+        [
+          {
+            "node": "Send Cancel Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Order (Status Check)": {
+      "main": [
+        [
+          {
+            "node": "Build Status Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Status Message": {
+      "main": [
+        [
+          {
+            "node": "Send Status Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger Workflow": {
+      "main": [
+        [
+          {
+            "node": "Log Global Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Global Error": {
+      "main": [
+        [
+          {
+            "node": "Notify Admin: System Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Stuck ASSIGNED Orders": {
+      "main": [
+        [
+          {
+            "node": "Check Assignment Timeout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Assignment Timeout": {
+      "main": [
+        [
+          {
+            "node": "Notify Admin: Acceptance Timeout",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Admin: Acceptance Timeout": {
+      "main": [
+        [
+          {
+            "node": "Requeue Order to READY",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Requeue Order to READY": {
+      "main": [
+        [
+          {
+            "node": "Free Stuck Driver",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Callback Query": {
+      "main": [
+        [
+          {
+            "node": "Parse Driver Callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Driver: BUSY": {
+      "main": [
+        [
+          {
+            "node": "Log Assignment Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry Scheduler (5 min)": {
+      "main": [
+        [
+          {
+            "node": "Fetch Stuck ASSIGNED Orders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "c605bc0c-67e7-46fe-a75f-fdc34072397b",
+  "meta": {
+    "instanceId": "add1482fe805d7f02a879fddf7dd988be4bf8c95402d7216f7822ae128fc465e"
+  },
+  "nodeGroups": [],
+  "id": "qFDIwMKUZh51XG0U",
+  "tags": [
+    {
+      "updatedAt": "2026-06-26T14:02:12.909Z",
+      "createdAt": "2026-06-26T14:02:12.909Z",
+      "id": "FLcR4AuMb1EbpdyL",
+      "name": "ULTRA-v2"
+    }
+  ]
+}
